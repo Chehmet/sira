@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f1f6">
+  <meta name="description" content="Короткое видео о книгах, квизах, семейном древе и игре с друзьями на сайте «Сира».">
+  <title>Видеогид по «Сире» / Sira video guide</title>
+  <style>
+    :root { background: #f9f5f7; color: #272133; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding-block: 35px 52px; }
+    header, .toolbar, .chapters { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; }
+    header { justify-content: space-between; }
+    h1 { font: 400 clamp(2rem, 4vw, 3.2rem)/1.1 Georgia, serif; margin: .46em 0 .25em; }
+    p { color: #5a5265; margin: 0 0 18px; }
+    a { color: #583978; text-underline-offset: 3px; }
+    button, .download { min-height: 43px; border: 1px solid #ddd1e1; border-radius: 8px; background: #fff; color: #3e3050; cursor: pointer; padding: 8px 12px; font: inherit; }
+    button:hover, button[aria-pressed="true"] { background: #eee3f1; border-color: #b99ac8; }
+    button:focus-visible, a:focus-visible, video:focus-visible { outline: 3px solid #8869a6; outline-offset: 3px; }
+    video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #25202d; border-radius: 14px; }
+    video::cue { background: #21192a; color: #fffaf8; }
+    .toolbar { justify-content: space-between; margin-top: 18px; }
+    .chapters { margin-top: 18px; }
+    .chapters button { display: inline-flex; gap: 7px; align-items: center; }
+    .chapters b { font-variant-numeric: tabular-nums; color: #583978; }
+    [hidden] { display: none; }
+    @media(max-width: 550px) { main { width: calc(100% - 26px); padding-top: 20px; } p { font-size: .95rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <a id="home" href="../">К сайту «Сира»</a>
+      <div aria-label="Язык / Language">
+        <button type="button" data-lang="ru" aria-pressed="true">RU</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </header>
+    <h1 id="title">Видеогид по «Сире»</h1>
+    <p id="intro">2 минуты 32 секунды. В видео есть субтитры на русском и английском. Включите нужный язык в проигрывателе.</p>
+    <video id="lesson" controls preload="metadata" playsinline poster="video-cover.jpg" width="1440" height="810">
+      <source src="sira-walkthrough.mp4" type="video/mp4">
+      <track kind="subtitles" src="sira-ru.vtt" srclang="ru" label="Русский" default>
+      <track kind="subtitles" src="sira-en.vtt" srclang="en" label="English">
+      <a href="sira-walkthrough.mp4">Скачать видео / Download video</a>
+    </video>
+    <div class="toolbar">
+      <a id="download" class="download" href="sira-walkthrough.mp4" download>Скачать видео MP4</a>
+      <a id="guide" href="https://github.com/Chehmet/sira#русский">Читать руководство</a>
+    </div>
+    <nav class="chapters" id="chapters" aria-label="Главы видео"></nav>
+  </main>
+  <script>
+    const lesson = document.querySelector('#lesson');
+    const chapters = document.querySelector('#chapters');
+    const cues = [[0,"Откройте «Сиру»","Open Sira"],[8,"Выберите книгу","Choose a book"],[24,"Сравните один эпизод","Compare an episode"],[33,"Подсказка и 50/50","Hint and 50/50"],[59,"Найдите ветвь","Find a family line"],[84,"Комната ведущего","The host lobby"],[127,"Соберите свой квиз","Build your own quiz"]];
+    const copy = {
+      ru: {
+        home: 'К сайту «Сира»', title: 'Видеогид по «Сире»',
+        intro: '2 минуты 32 секунды. В видео есть субтитры на русском и английском. Включите нужный язык в проигрывателе.',
+        download: 'Скачать видео MP4', guide: 'Читать руководство', chapters: 'Главы видео', anchor: 'русский'
+      },
+      en: {
+        home: 'Back to Sira', title: 'Sira video guide',
+        intro: '2 minutes 32 seconds. Russian and English subtitles are available in the player.',
+        download: 'Download the MP4', guide: 'Read the guide', chapters: 'Video chapters', anchor: 'english'
+      }
+    };
+    const chooseTrack = locale => {
+      for (const track of lesson.textTracks) track.mode = track.language === locale ? 'showing' : 'disabled';
+    };
+    function render(locale) {
+      document.documentElement.lang = locale;
+      const strings = copy[locale];
+      for (const id of ['home','title','intro','download','guide']) {
+        document.querySelector('#' + id).textContent = strings[id];
+      }
+      document.querySelector('#guide').href = 'https://github.com/Chehmet/sira#' + strings.anchor;
+      for (const button of document.querySelectorAll('[data-lang]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.lang === locale));
+      }
+      chapters.setAttribute('aria-label', strings.chapters);
+      chapters.replaceChildren();
+      for (const [time, ru, en] of cues) {
+        const button = document.createElement('button');
+        const stamp = document.createElement('b');
+        stamp.textContent = Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
+        button.append(stamp, document.createTextNode(locale === 'en' ? en : ru));
+        button.addEventListener('click', () => {
+          lesson.currentTime = time;
+          lesson.play().catch(() => {});
+        });
+        chapters.append(button);
+      }
+      chooseTrack(locale);
+    }
+    for (const button of document.querySelectorAll('[data-lang]')) {
+      button.addEventListener('click', () => {
+        history.replaceState(null, '', '#' + button.dataset.lang);
+        render(button.dataset.lang);
+      });
+    }
+    const locale = location.hash === '#en' ? 'en' : 'ru';
+    render(locale);
+    lesson.addEventListener('loadedmetadata', () => chooseTrack(document.documentElement.lang));
+  </script>
+</body>
+</html>
