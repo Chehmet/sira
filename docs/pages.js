@@ -1,4 +1,5 @@
 import { books,chapters,episodes,glossary,verseList,women } from './content.js';
+import { chapterReadings } from './chapter-readings.js';
 import { prophets,byProphet } from './prophets.js';
 import { personById } from './family.js';
 import { poolFor } from './quiz-core.js';
@@ -54,6 +55,10 @@ export function library(id, questions) {
   const book=bookById[id]||books[0];
   return page(heading(t('Книги','Books'))+bookPicker(book.id)+section(tr(book.author))+chaptersView(book,true,questions));
 }
+const readingSources = sources => '<div class="cite-row">'+refs(sources.filter(r=>r.url))+
+  sources.filter(r=>!r.url).map(r=>'<span class="cite">'+esc(tr(r.label))+'</span>').join('')+'</div>';
+const readingSection = ({title,text,refs}) => '<section class="section-panel reading-section"><h3>'+
+  esc(tr(title))+'</h3><p>'+esc(tr(text))+'</p>'+readingSources(refs)+'</section>';
 const paragraphs = copy => copy.map(p=>'<p>'+esc(tr(p))+'</p>').join('');
 export function chapterPage(bookId, chapterId, questions) {
   const book=bookById[bookId], ch=chapterById[chapterId];
@@ -62,12 +67,12 @@ export function chapterPage(bookId, chapterId, questions) {
   const relevant=episodes.filter(e=>e.chapter===ch.id);
   return page(crumbs([t('Книги','Books'),route('books',book.id)],[tr(book.author),route('books',book.id)],[tr(ch.title),''])+
     heading(tr(ch.title),tr(ch.detail))+'<div class="columns"><div class="stack"><div class="panel body-copy">'+
-    '<div class="eyebrow">'+esc(pagesLabel(ch.pages[book.id]))+'</div>'+
-    (relevant.length?relevant.map(e=>'<article class="section-panel"><h3>'+esc(tr(e.title))+'</h3>'+
+    '<div class="eyebrow">'+esc(tr(book.author))+' · '+esc(pagesLabel(ch.pages[book.id]))+'</div>'+
+    chapterReadings[ch.id].map(readingSection).join('')+'</div>'+
+    (relevant.length?'<div class="panel body-copy"><h2>'+t('Эпизоды в выбранной книге','Episodes in the selected book')+'</h2>'+relevant.map(e=>'<article class="section-panel"><h3>'+esc(tr(e.title))+'</h3>'+
       (glossary[e.id]?'<div class="callout section-panel"><details><summary>'+t('Что такое Акаба?','What is Aqaba?')+'</summary><p>'+esc(tr(glossary[e.id].text))+'</p>'+links(glossary[e.id].refs)+'</details></div>':'')+
       paragraphs(e.entries[book.id].body)+'<small class="muted">'+esc(pagesLabel(e.entries[book.id].pages))+'</small>'+links(e.refs)+
-      anchor(t('Этот эпизод в обеих книгах','This episode in both books'),route('compare',e.id),'compact')+'</article>').join(''):
-      '<div class="section-panel">'+chapterNotes(ch.id)+links(ch.refs)+'</div>')+'</div>'+
+      anchor(t('Этот эпизод в обеих книгах','This episode in both books'),route('compare',e.id),'compact')+'</article>').join('')+'</div>':'')+
     (ch.id==='roots'?'<div class="callout body-copy"><h3>'+t('Са‘й в ханафитском мазхабе','Sa‘i in the Hanafi school')+'</h3>'+
       '<p>'+t('Са‘й — семь переходов между Сафой и Марвой, начиная с Сафы. Ханафитские правоведы относят его к ваджибам хаджа. Путь между холмами напоминает историю Хаджар.','Sa‘i consists of seven crossings between Safa and Marwa, beginning at Safa. Hanafi jurists classify it as a wajib of Hajj. The route between the hills recalls Hajar’s story.')+'</p>'+
       '<a class="cite" target="_blank" rel="noopener" href="https://islamweb.net/ar/library/content/23/1194/">'+t('Ибн аль-Хумам · «Фатх аль-Кадир», книга хаджа','Ibn al-Humam · Fath al-Qadir, Book of Hajj')+'</a></div>':'')+'</div>'+
@@ -77,22 +82,6 @@ export function chapterPage(bookId, chapterId, questions) {
     anchor(t('Играть вместе','Play together'),route('room','chapter',book.id,ch.id),'')+'</div></div>'+
     (ch.id==='hijra'?verseBlock('9:40'):ch.id==='revelation'?verseBlock('96:1'):ch.id==='badr'?verseBlock('3:123'):'')+
     '</aside></div>');
-}
-function chapterNotes(id) {
-  const notes={
-    roots:[['Хаджар ищет воду между Сафой и Марвой, пока маленький Исмаил остаётся в долине. Позже Ибрахим и Исмаил вместе поднимают основания Каабы.','Hajar searches for water between Safa and Marwa while the infant Ismail stays in the valley. Later Ibrahim and Ismail raise the foundations of the Kaaba together.'],
-      ['Шейба ибн Хашим известен как Абдуль-Мутталиб. Его сын Абдуллах — отец Мухаммада ﷺ, а сын Абу Талиб — дядя, который заботился о Мухаммаде ﷺ после смерти деда.','Shayba ibn Hashim is known as Abd al-Muttalib. His son Abdullah is Muhammad’s father. His son Abu Talib is the uncle who cared for Muhammad ﷺ after his grandfather died.']],
-    revelation:[['Мухаммад ﷺ уединяется в Хире. Ангел приносит первые аяты «Аль-Аляк». После возвращения Хадиджа выслушивает его и ведёт к Вараке ибн Науфалю.','Muhammad ﷺ retreats to Hira. The angel brings the first verses of Al-Alaq. After Muhammad ﷺ returns, Khadijah listens and takes him to Waraqa ibn Nawfal.']],
-    mecca:[['Часть мусульман переселяется в Абиссинию. Позже, когда люди Таифа отвергают призыв, Пророк ﷺ надеется, что их потомки будут поклоняться одному Аллаху.','Some Muslims migrate to Abyssinia. Later, when the people of Ta’if reject the call, the Prophet ﷺ hopes their descendants will worship Allah alone.']],
-    journey:[['Коран упоминает ночное путешествие из Заповедной мечети в Аль-Аксу. В хадисе о вознесении описаны встречи с пророками, разговор с Мусой и установление пяти ежедневных молитв.','The Quran mentions the Night Journey from the Sacred Mosque to Al-Aqsa. The hadith of the ascent describes meetings with prophets, the conversation with Musa and the establishment of five daily prayers.']],
-    badr:[['Пророк ﷺ просит Аллаха исполнить обещание о помощи. Абу Бакр остаётся рядом. Коран напоминает о помощи при Бадре и упоминает ангелов.','The Prophet ﷺ asks Allah to fulfill His promise of help. Abu Bakr stays nearby. The Quran recalls the help at Badr and mentions angels.']],
-    uhud:[['Лучники под командованием Абдуллаха ибн Джубайра получают приказ удерживать позицию. Некоторые покидают её, увидев, как противник отступает. В битве погибает Хамза.','Archers led by Abdullah ibn Jubayr are ordered to hold their position. Some leave after seeing the opposing side retreat. Hamza is killed in the battle.']],
-    trench:[['Союзники осаждают Медину. Мусульмане роют ров. Джабир видит голод Пророка ﷺ и готовит еду, которой в итоге накормили большую группу людей.','The Confederates besiege Medina. The Muslims dig a trench. Jabir notices the Prophet’s hunger and prepares food, which ends up feeding a large group.']],
-    treaty:[['Паломников на пути к Мекке останавливают. После переговоров заключают договор, и мусульмане возвращаются в Медину. Умм Саляма советует Пророку ﷺ показать людям на собственном примере, что делать с жертвенными животными и волосами.','Pilgrims heading to Mecca are stopped. Negotiations lead to a treaty, and the Muslims return to Medina. Umm Salama advises the Prophet ﷺ to show by his own example what to do with the sacrificial animals and their hair.']],
-    opening:[['Мухаммад ﷺ входит в Мекку, и идолов вокруг Каабы убирают. При Хунайне мусульмане поначалу рассеиваются, и аль-Аббас созывает их обратно.','Muhammad ﷺ enters Mecca and the idols around the Kaaba are removed. At Hunayn the Muslims initially scatter, and Al-Abbas calls them back.']],
-    last:[['В прощальном хадже Пророк ﷺ напоминает о неприкосновенности жизни и имущества. Во время последней болезни он поручает Абу Бакру вести молитву.','At the Farewell Hajj the Prophet ﷺ reminds people of the sanctity of life and property. During his final illness he asks Abu Bakr to lead the prayer.']]
-  };
-  return paragraphs(notes[id]||[]);
 }
 export function comparePage(id) {
   const ep=episodes.find(x=>x.id===id)||episodes[1];
@@ -150,16 +139,18 @@ export function prophetPage(id) {
     '<div class="panel section-panel"><h3>'+t('Источники','Sources')+'</h3>'+links(distinctRefs(p.events.flatMap(e=>e.refs)))+'</div>');
 }
 export function womenPage(filter) {
-  const active=['sira','quran'].includes(filter)?filter:'all';
+  const active=['sira','quran','prophetic','history'].includes(filter)?filter:'all';
   const featured=women[0];
-  return page(heading(t('Женщины Корана и сиры','Women in the Quran and Sira'))+
+  const showFeature=active==='all'||active==='sira';
+  return page(heading(t('Женщины Корана, сиры и истории','Women in the Quran, Sira and History'))+
     '<div class="filters segmented" aria-label="'+t('Показать','Show')+'">'+[
-      ['all',t('Все','All')],['sira',t('Сподвижницы','Companions')],['quran',t('Женщины в Коране','Women in the Quran')]
+      ['all',t('Все','All')],['sira',t('Сподвижницы','Companions')],['quran',t('В Коране','In the Quran')],['prophetic',t('Истории пророков','Prophets’ stories')],
+      ['history',t('Позднее в истории','Later history')]
     ].map(([id,label])=>'<a class="button '+(active===id?'soft':'')+'" href="'+route('women',id)+'" '+(active===id?'aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</div>'+
-    (active!=='quran'?'<div class="featured"><div><h2>'+esc(tr(featured.name))+'</h2><p>'+esc(tr(featured.headline))+'</p>'+
+    (showFeature?'<div class="featured"><div><h2>'+esc(tr(featured.name))+'</h2><p>'+esc(tr(featured.headline))+'</p>'+
       anchor(t('Читать историю','Read story'),route('person',featured.id),'primary')+'</div>'+pic('hira',t('Вид на горы из тени скал','Mountains seen from the shade of rocks'))+'</div>':'')+
-    '<div class="chapters section-panel">'+women.filter(p=>(active==='all'||active===p.group)&&!(p.id==='khadija'&&active!=='quran')).map(p=>'<a class="chapter-card" href="'+route('person',p.id)+'"><h3>'+esc(tr(p.name))+'</h3><p>'+esc(tr(p.role))+'</p><small>'+esc(tr(p.headline))+'</small></a>').join('')+'</div>'+
-    '<div class="panel tinted section-panel toolbar"><div><h2>'+t('Кто изменил ход событий?','Who changed the course of events?')+'</h2></div>'+
+    '<div class="chapters section-panel">'+women.filter(p=>(active==='all'||active===p.group)&&!(p.id==='khadija'&&showFeature)).map(p=>'<a class="chapter-card" href="'+route('person',p.id)+'"><h3>'+esc(tr(p.name))+'</h3><p>'+esc(tr(p.role))+'</p><small>'+esc(tr(p.headline))+'</small></a>').join('')+'</div>'+
+    '<div class="panel tinted section-panel toolbar"><div><h2>'+t('Квиз о женщинах Корана и сиры','Quiz on women in the Quran and Sira')+'</h2></div>'+
     anchor(t('Начать тематический квиз','Start themed quiz'),route('play','theme','women'),'primary')+'</div>');
 }
 export function womanPage(id) {
@@ -168,8 +159,11 @@ export function womanPage(id) {
   return page(crumbs([t('Женщины Корана и сиры','Women in the Quran and Sira'),route('women')],[tr(p.name),''])+
     '<div class="profile-hero"><div><div class="eyebrow">'+esc(tr(p.role))+'</div><h1>'+esc(tr(p.name))+'</h1><p>'+esc(tr(p.headline))+'</p></div>'+
     pic(p.image||'hira',t('Горный пейзаж','A mountain landscape'))+'</div>'+
-    '<div class="columns profile-content"><article class="panel body-copy">'+paragraphs(p.body)+
-      '<div class="section-panel"><h3>'+t('Источники','Sources')+'</h3>'+links(p.refs)+'</div></article><aside class="stack">'+
-      (id==='asiya'?verseBlock('66:11'):'')+anchor(t('Тематический квиз','Themed quiz'),route('play','theme','women'),'primary')+'</aside></div>');
+    '<div class="columns profile-content"><article class="panel body-copy">'+p.sections.map(readingSection).join('')+
+      '<div class="section-panel"><h3>'+t('Источники','Sources')+'</h3>'+readingSources(p.refs)+'</div></article><aside class="stack">'+
+      (id==='asiya'?verseBlock('66:11'):'')+
+      (id==='fatima'||id==='fatima-fihri'?'<div class="panel"><h3>'+t('Две Фатимы','Two women named Fatima')+'</h3>'+
+        anchor(tr(womenById[id==='fatima'?'fatima-fihri':'fatima'].name),route('person',id==='fatima'?'fatima-fihri':'fatima'),'compact')+'</div>':'')+
+      anchor(t('Тематический квиз','Themed quiz'),route('play','theme','women'),'primary')+'</aside></div>');
 }
 

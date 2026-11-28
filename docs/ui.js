@@ -37,6 +37,8 @@ export const anchor = (label, url, kind = '') => '<a class="button ' + kind + '"
 export const button = (label, action, kind = '', extra = '') => '<button class="button ' + kind + '" data-action="' + esc(action) + '" type="button" ' + extra + '>' + esc(label) + '</button>';
 export function refs(items = []) {
   return items.filter(ref => /^https:\/\/(quran\.com|sunnah\.com|hadithunlocked\.com|al-islam\.com)(?:\/|$)/.test(ref.url)
+    || ref.url === 'https://whc.unesco.org/en/list/170'
+    || ref.url === 'https://mosqpedia.org/wp-content/uploads/2024/09/3JkQjHRRTptbZ74sUzVO3LkW5TeUskafu6VRCGTD.pdf'
     || ref.url === 'https://www.adviceforparadise.com/media/books/Tabari_Volume_39.pdf')
     .map(ref => '<a class="cite" href="' + esc(ref.url) + '" target="_blank" rel="noopener">' + esc(tr(ref.label)) + '</a>').join('');
 }

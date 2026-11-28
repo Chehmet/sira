@@ -5,9 +5,35 @@ import { questions } from './questions.js';
 import { page,heading,links,verseBlock,empty } from './pages.js';
 import { drafts,poolFor,randomRounds } from './quiz-core.js';
 import { option } from './quiz.js';
-import { esc,t,tr,route,anchor,button,setNotice } from './ui.js';
+import { esc,t,tr,route,anchor,button,setNotice,read,save } from './ui.js';
 
-let game=null, pollTimer, pollSequence=0, managedCode='', waitingEmail='', inFlight=false, aids={};
+let game=null, pollTimer, pollSequence=0, managedCode='', waitingEmail='', inFlight=false, revealUntil=0;
+const roomKey = () => 'active-room.' + cloud.identity();
+const validCode = code => typeof code==='string' && /^[A-F0-9]{8}$/.test(code);
+function remember(g) {
+  if(!g||!cloud.identity())return;
+  const current=read(roomKey(),null);
+  if(g.phase!=='finished'||current?.code===g.code)save(roomKey(),{code:g.code,phase:g.phase});
+}
+export function resumeRoom() {
+  const saved=cloud.identity()?read(roomKey(),null):null;
+  return saved&&validCode(saved.code)?saved:null;
+}
+export const roomInProgress = code => game?.code===code && ['question','reveal'].includes(game.phase);
+const phases=['lobby','question','reveal','finished'];
+function older(g) {
+  return game?.code===g.code&&(game.round>g.round||(game.round===g.round&&
+    phases.indexOf(game.phase)>phases.indexOf(g.phase)));
+}
+function acceptState(g) {
+  if(older(g))return false;
+  if(g.advanceAt!==game?.advanceAt&&g.remaining!=null)revealUntil=performance.now()+g.remaining;
+  const {remaining,...state}=g;
+  game=state;
+  remember(g);
+  return JSON.stringify(game)!==lastRender;
+}
+let lastRender='';
 const address = hash => {const url=new URL(location.href);url.hash=hash;url.search='';return url.href;};
 const errorText = error => {
   const map={
@@ -44,10 +70,15 @@ const invite=(url,code='')=>'<div class="qr-layout"><canvas class="qr-canvas" da
 export function roomPage(parts) {
   const code=parts[0]==='join'?String(parts[1]||'').toUpperCase():'';
   if(game&&game.code===code)return page(renderGame(game));
+  const saved=resumeRoom();
+  const resume=cloud.enabled&&saved?'<div class="callout room-resume"><div><strong>'+
+    (saved.phase==='finished'?t('Последняя комната','Last room'):t('Ты уже в комнате','You already have a room'))+
+    '</strong><p class="muted">'+esc(saved.code)+'</p></div>'+
+    anchor(saved.phase==='finished'?t('Открыть результаты','Open results'):t('Вернуться в игру','Resume game'),route('room','join',saved.code),'primary')+'</div>':'';
   const offer=parts.length&&!code?parts:['chapter','ismail','hijra'];
   const solo=address(route('play',...offer));
   const options=selections();
-  return page(heading(t('Квиз с друзьями','Quiz with friends'))+
+  return page(heading(t('Квиз с друзьями','Quiz with friends'))+resume+
     (!cloud.enabled?'<div class="room-grid"><div class="panel tinted"><h2>'+t('QR для самостоятельной игры','QR for individual play')+'</h2><p class="section-panel">'+
       t('Каждый проходит этот квиз в своём темпе.','Everyone takes this quiz at their own pace.')+'</p>'+
       '<label class="field section-panel">'+t('Квиз','Quiz')+'<select class="select" data-change="offline-qr">'+options.filter(o=>o.parts[0]!=='custom').map(o=>'<option value="'+o.parts.join('/')+'" '+(o.parts.join('/')===offer.join('/')?'selected':'')+'>'+esc(tr(o.name))+'</option>').join('')+'</select></label>'+
@@ -69,6 +100,44 @@ const joinCard=(code)=>'<div class="panel stack"><h2>'+t('Я игрок','I’m 
   '<label class="field">'+t('Код комнаты','Room code')+input('code','40A48F12','text','pattern="[a-fA-F0-9]{8}" maxlength="8" value="'+esc(code)+'"')+'</label>'+
   '<label class="field">'+t('Ник','Nickname')+input('nick',t('Например, Марьям','For example, Maryam'),'text','maxlength="24"')+'</label>'+
   captchaField(!cloud.identity())+submit(t('Присоединиться','Join room'))+'</form></div>';
+function splitAnswers(result, players) {
+  const correct = result.options[result.answer].count;
+  const wrong = result.options.reduce((sum, option) => sum + option.count, 0) - correct;
+  const percent = count => players ? Math.round(count / players * 100) : 0;
+  const counts = [correct, wrong, Math.max(0, players - correct - wrong)];
+  const captions = [t('верно','correct'), t('неверно','incorrect'), t('без ответа','unanswered')];
+  return '<div class="answer-stat"><div class="answer-stat-bar" aria-hidden="true">' +
+    counts.map((count, i) => '<span class="stat-' + i + '" style="flex:' + count + '"></span>').join('') +
+    '</div><p>' + counts.map((count, i) => '<span><strong>' + percent(count) + '%</strong> ' + captions[i] +
+      ' <small>(' + count + ')</small></span>').join('') + '</p></div>';
+}
+
+function renderResults(g, bar, exit) {
+  const podium = g.podium ?? g.leaderboard?.filter(p => p.place <= 3 && p.score > 0) ?? [];
+  const places = [1, 2, 3].flatMap(place => {
+    const winners = podium.filter(p => p.place === place);
+    if(!winners.length)return [];
+    return '<li class="podium-place place-' + place + '"><span class="podium-rank">' + place +
+      '</span><strong>' + winners.map(p => esc(p.nickname)).join(', ') + '</strong><small>' +
+      winners[0].score + ' ' + t('баллов','points') + '</small></li>';
+  });
+  const me = g.personal;
+  const practice = g.results.some(r => r.options[r.answer].count < g.players.length);
+  return bar + '<div class="room-grid results-grid"><section class="panel stack"><h2>' +
+    t('Пьедестал','Podium') + '</h2>' + (places.length ? '<ol class="podium">' + places.join('') + '</ol>' :
+      empty(t('Самое время открыть разбор и запомнить что-то новое.','Open the review to learn something new.'))) +
+    (me ? '<div class="callout"><h3>' + t('Твой итог','Your result') + '</h3><p><strong>' + me.correct +
+      ' / ' + g.total + '</strong> · ' + t('верных ответов','correct answers') + '</p><p>' + me.score + ' ' +
+      t('баллов','points') + ' · +' + me.bonus + ' ' + t('за скорость','for speed') + '</p></div>' : '') +
+    (practice ? '<p class="muted">' + t('В разборе можно вернуться к любому вопросу и прочитать источник.',
+      'Revisit any question in the review and open its source.') + '</p>' : '') + exit +
+    '</section><section class="panel"><h2>' + t('Разбор по вопросам','Question review') + '</h2>' +
+    g.results.map((r,i) => '<details class="reveal item-row"><summary>' + (i+1) + '. ' + esc(tr(r.prompt)) +
+      '</summary>' + splitAnswers(r,g.players.length) + '<p><strong>' + t('Правильный ответ · ','Correct answer · ') +
+      esc(tr(r.options[r.answer].label)) + '</strong></p><p>' + esc(tr(r.review)) + '</p>' + links(r.refs) +
+      (r.verse ? verseBlock(r.verse) : '') + '</details>').join('') + '</section></div>';
+}
+
 function renderGame(g) {
   const title=tr(g.title), code=g.code;
   const bar=heading(title,t('Комната ','Room ')+code);
@@ -77,55 +146,84 @@ function renderGame(g) {
     return bar+'<div class="room-grid"><div class="panel tinted"><h2>'+t('Пригласи друзей','Invite friends')+'</h2>'+invite(address(route('room','join',code)),code)+'</div>'+
       '<div class="panel stack"><h2>'+t('Игроки','Players')+'</h2>'+
       (g.players.length?'<ul>'+g.players.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':empty(t('Ждём игроков.','Waiting for players.')))+
-      (g.host?button(t('Начать игру','Start the game'),'room-next','primary',g.players.length?'':'disabled'):'<p>'+t('Ведущая скоро начнёт игру.','The host will start the game shortly.')+'</p>')+exit+'</div></div>';
+      (g.host?button(t('Начать игру','Start the game'),'room-next','primary',g.players.length?'':'disabled'):'<p>'+t('Ведущая скоро начнёт игру.','The host will start the game shortly.')+'</p>')+
+      (g.timed?'<p class="muted">'+t('Верный ответ приносит 100 баллов и до 20 за скорость.','A correct answer earns 100 points, plus up to 20 for speed.')+'</p>':'')+exit+'</div></div>';
   }
-  if(g.phase==='finished') {
-    return bar+'<div class="room-grid"><div class="panel"><h2>'+t('Результаты','Results')+'</h2>'+
-      '<ol class="people-list">'+g.leaderboard.map(p=>'<li><strong>'+esc(p.nickname)+'</strong><p>'+p.score+' / '+g.total+'</p></li>').join('')+'</ol>'+exit+'</div>'+
-      '<div class="panel"><h2>'+t('Разбор','Review')+'</h2>'+g.results.map(r=>'<details class="reveal item-row"><summary>'+esc(tr(r.prompt))+'</summary><p>'+esc(tr(r.review))+'</p>'+links(r.refs)+'</details>').join('')+'</div></div>';
-  }
-  const r=g.phase==='question'?g.question:g.distribution;
+  if(g.phase==='finished')return renderResults(g,bar,exit);
   const show=g.phase==='reveal';
-  const aid=aids.key===g.code+'-'+g.round?aids:{};
-  const needsAid=!show&&!g.host&&g.pick===null;
-  const removed=aid.removed||[];
+  const r=show?g.distribution:g.question;
+  const key=g.code+'-'+g.round;
+  const aid=read('room-aids.'+g.code,{});
+  const activeAid=aid.key===key?aid:{};
+  const needsAid=!show&&!g.host&&(g.timed||g.pick===null);
+  const removed=activeAid.removed||[];
+  const percent=(g.round+1)/g.total*100;
+  const phaseControls=g.host&&(!g.timed||!show||!g.advanceAt)?button(show?
+    (g.round+1===g.total?t('Завершить игру','Finish game'):t('Следующий вопрос','Next question')):
+    t('Закрыть вопрос','Close question'),'room-next','compact'):'';
+  const timing=show&&g.timed&&g.advanceAt?'<div class="room-timer"><p class="muted">'+
+    (g.round+1===g.total?t('Скоро откроются результаты.','Results will open shortly.'):
+      t('Следующий вопрос откроется автоматически.','The next question will open automatically.'))+
+    '</p><div aria-hidden="true"><span style="--remaining:'+Math.min(15,Math.max(0,(revealUntil-performance.now())/1000))+'s"></span></div></div>':'';
   return bar+'<div class="quiz-grid"><div class="panel quiz-main"><div class="quiz-head"><span>'+t('Вопрос ','Question ')+(g.round+1)+' / '+g.total+'</span>'+
-    '<span>'+g.answered+' / '+g.players.length+' '+t('ответили','answered')+'</span></div><h2 class="quiz-question">'+esc(tr(r.prompt))+'</h2>'+
-    '<div class="options">'+r.options.map((val,i)=>option(tr(show?val.label:val),i,show&&r.answer===i?'right':g.pick===i?'selected':needsAid&&removed.includes(i)?'removed':'',
-      'data-room-choice="" '+(g.host||show||g.pick!==null||removed.includes(i)?'disabled':'')+' aria-pressed="'+(g.pick===i)+'"')).join('')+'</div>'+
-    (show?'<div class="quiz-review"><p>'+esc(tr(r.review))+'</p>'+links(r.refs)+'</div>':'')+
-    '<div class="quiz-actions">'+exit+(needsAid?'<div class="actions">'+button(t('Подсказка','Hint'),'room-hint','soft',aid.tip||aid.letter?'disabled':'')+button('50/50','room-half','',removed.length?'disabled':'')+'</div>':'')+(g.host?button(show?(g.round+1===g.total?t('Завершить игру','Finish game'):t('Следующий вопрос','Next question')):t('Показать ответы','Reveal answers'),'room-next','primary'):'')+
-    (!g.host&&!show&&g.pick!==null?'<p>'+t('Ответ отправлен.','Answer submitted.')+'</p>':'')+'</div></div>'+
-    '<aside class="stack">'+(show?(r.verse?verseBlock(r.verse):'')+'<div class="panel"><h3>'+t('Как ответили','Answer breakdown')+'</h3><ul>'+
-      r.options.map(o=>'<li>'+esc(tr(o.label))+' · '+o.count+'</li>').join('')+'</ul></div>':needsAid&&(aid.tip||aid.letter)?'<div class="panel tinted"><h3>'+t('Подсказка','Hint')+'</h3><p class="section-panel">'+esc(aid.tip?tr(aid.tip):t('Верный вариант начинается на «'+tr(aid.letter)+'».','The correct option starts with “'+tr(aid.letter)+'”.'))+'</p></div>':'')+'</aside></div>';
+    '<span role="status">'+g.answered+' / '+g.players.length+' '+t('ответили','answered')+'</span></div>'+
+    '<div class="progress" aria-hidden="true"><span style="width:'+percent+'%"></span></div><h2 class="quiz-question">'+esc(tr(r.prompt))+'</h2>'+
+    '<div class="options">'+r.options.map((val,i)=>option(tr(show?val.label:val),i,
+      show&&r.answer===i?'right':g.pick===i?(show?'wrong':'selected'):needsAid&&removed.includes(i)?'removed':'',
+      'data-room-choice="" '+(g.host||show||(!g.timed&&g.pick!==null)||(g.pick!==i&&removed.includes(i))?'disabled':'')+
+      ' aria-pressed="'+(g.pick===i)+'"')).join('')+'</div>'+
+    (show?'<div class="quiz-review" aria-live="polite"><strong>'+t('Правильный ответ · ','Correct answer · ')+
+      esc(tr(r.options[r.answer].label))+'</strong><p>'+esc(tr(r.review))+'</p>'+links(r.refs)+'</div>':'')+
+    '<div class="quiz-actions">'+(needsAid?'<div class="actions">'+
+      (r.hasTip!==false?button(t('Подсказка','Hint'),'room-hint','soft',activeAid.tip||activeAid.missing?'disabled':''):'')+
+      button('50/50','room-half','',removed.length?'disabled':'')+'</div>':'')+phaseControls+'</div>'+
+    (!g.host&&!show&&g.pick!==null?'<p class="muted" role="status">'+(g.timed?
+      t('Ответ принят. Можно выбрать другой вариант, пока вопрос открыт.','Answer saved. You can change it while the question is open.'):
+      t('Ответ принят.','Answer saved.'))+'</p>':'')+timing+'</div>'+
+    '<aside class="stack">'+(show?(r.verse?verseBlock(r.verse):'')+
+      '<div class="panel"><h3>'+t('Как ответила команда','How the group answered')+'</h3>'+splitAnswers(r,g.players.length)+'</div>':
+      needsAid&&(activeAid.tip||activeAid.missing)?'<div class="panel tinted"><h3>'+t('Подсказка','Hint')+
+      '</h3><p class="section-panel">'+esc(activeAid.tip?tr(activeAid.tip):
+      t('К этому вопросу пока нет подсказки. Можно воспользоваться 50/50.','This question has no hint yet. You can use 50/50.'))+'</p></div>':'')+'</aside></div>';
 }
+
 function resetRoom(code='') {
-  clearTimeout(pollTimer);pollSequence++;game=null;managedCode=code;
+  clearTimeout(pollTimer);pollSequence++;game=null;lastRender='';managedCode=code;
 }
 export function stopRoom() {resetRoom();}
 export function monitorRoom(parts,rerender) {
   const code=parts[0]==='join' ? String(parts[1]||'').toUpperCase() : '';
-  if(!cloud.enabled||!cloud.identity()||!/^([A-F0-9]{8})$/.test(code)){if(managedCode)resetRoom();return;}
+  if(!cloud.enabled||!cloud.identity()||!validCode(code)){if(managedCode)resetRoom();return;}
   if(code===managedCode)return;
-  resetRoom(code);
+  if(game?.code===code){
+    clearTimeout(pollTimer);pollSequence++;managedCode=code;
+  }else resetRoom(code);
   const serial=pollSequence;
   async function poll() {
     try {
       const updated=await cloud.rpc('room_state',{p_code:code});
       if(serial!==pollSequence)return;
-      if(JSON.stringify(game)!==JSON.stringify(updated)){game=updated;rerender();}
+      if(!inFlight&&acceptState(updated)){lastRender=JSON.stringify(game);rerender();}
+      if(game?.phase==='finished')return;
     } catch(error) {
       if(serial!==pollSequence)return;
       if(error?.message?.includes('room_unavailable')){
-        if(game){game=null;rerender();setNotice(errorText(error));}
+        if(resumeRoom()?.code===code){save(roomKey(),null);game=null;rerender();setNotice(errorText(error));}
+        else if(game){game=null;rerender();setNotice(errorText(error));}
+        managedCode='';
         return;
       }
     }
-    if(serial===pollSequence)pollTimer=setTimeout(poll,1600);
+    if(serial===pollSequence)pollTimer=setTimeout(poll,document.hidden?4000:850);
   }
   void poll();
 }
-async function updateGame() {if(game)game=await cloud.rpc('room_state',{p_code:game.code});}
+async function updateGame(code) {
+  const updated=await cloud.rpc('room_state',{p_code:code});
+  if(game?.code!==code)return;
+  acceptState(updated);
+  lastRender=JSON.stringify(game);
+}
 export async function roomForm(form, rerender, navigate) {
   if (inFlight)return;
   inFlight=true;const f=new FormData(form);const val=k=>String(f.get(k)||'').trim(); const kind=form.dataset.form;
@@ -135,7 +233,7 @@ export async function roomForm(form, rerender, navigate) {
       const code=val('code').toUpperCase();
       await cloud.guest(captchaToken(form));
       await cloud.rpc('join_room',{p_code:code,p_nickname:val('nick')});
-      game=await cloud.rpc('room_state',{p_code:code});
+      acceptState(await cloud.rpc('room_state',{p_code:code}));
       navigate(route('room','join',code));
       if(managedCode===code){managedCode='';monitorRoom(['join',code],rerender);}
     } else if(kind==='room-email'){
@@ -153,7 +251,7 @@ export async function roomForm(form, rerender, navigate) {
         prompt:q.prompt,options:choices.map(i=>q.options[i]),answer:choices.indexOf(q.correct),review:q.review,refs:q.refs,verse:q.verse,tip:q.tip
       }));
       const code=await cloud.rpc('create_room',{p_title:roomTitle(parts),p_questions:packed});
-      game=await cloud.rpc('room_state',{p_code:code});
+      acceptState(await cloud.rpc('room_state',{p_code:code}));
       navigate(route('room','join',code));
     }
   }catch(error) {
@@ -166,18 +264,26 @@ export async function roomClick(action,el,rerender) {
   try {
     if(action==='room-signout') {await cloud.signout();resetRoom();}
     else if(action==='room-next'&&game){
-      await cloud.rpc('advance_room',{p_code:game.code,p_phase:game.phase,p_round:game.round});
-      await updateGame();
+      const {code,phase,round}=game;
+      await cloud.rpc('advance_room',{p_code:code,p_phase:phase,p_round:round});
+      await updateGame(code);
     } else if((action==='room-half'||action==='room-hint')&&game){
-      const key=game.code+'-'+game.round;
-      const values=await cloud.rpc('room_assist',{p_code:game.code,p_round:game.round,p_kind:action==='room-half'?'half':'hint'});
-      aids={...(aids.key===key?aids:{}),...values,key};
+      const {code,round}=game;
+      const key=code+'-'+round;
+      const values=await cloud.rpc('room_assist',{p_code:code,p_round:round,p_kind:action==='room-half'?'half':'hint'});
+      const cache=read('room-aids.'+code,{});
+      save('room-aids.'+code,{...(cache.key===key?cache:{}),...values,key,
+        ...(action==='room-hint'&&!values.tip?{missing:true}:{})});
     } else if(action==='choose'&&game&&el.dataset.roomChoice!==undefined){
-      await cloud.rpc('answer',{p_code:game.code,p_round:game.round,p_choice:Number(el.dataset.choice)});
-      await updateGame();
+      const {code,round}=game;
+      await cloud.rpc('answer',{p_code:code,p_round:round,p_choice:Number(el.dataset.choice)});
+      await updateGame(code);
     }
     rerender();
-  }catch(error){setNotice(errorText(error));}
+  }catch(error){
+    if(error?.message?.includes('round_closed')&&game)await updateGame(game.code).catch(()=>{});
+    rerender();setNotice(errorText(error));
+  }
   finally {inFlight=false;}
 }
 export async function consumeEmail() {

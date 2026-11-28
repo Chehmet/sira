@@ -1,7 +1,6 @@
-const q = (label, path) => ({ label, url: 'https://quran.com/' + path });
-const h = (id, col = 'bukhari') => ({ label: [col === 'muslim' ? 'Муслим ' + id : 'Аль-Бухари ' + id, (col === 'muslim' ? 'Muslim ' : 'Al-Bukhari ') + id], url: 'https://sunnah.com/' + col + ':' + id });
-export const ay = (ref, path = ref.replace(':', '/').replace('–', '-')) => q(['Коран ' + ref, 'Quran ' + ref], path);
-export { h };
+import { ay, h } from './sources.js';
+export { ay, h } from './sources.js';
+export { women } from './women.js';
 export const genealogical = {label:['Ибн Хишам · дети Абдуль-Мутталиба','Ibn Hisham · Children of Abd al-Muttalib'],url:'https://hadithunlocked.com/ibnhisham:134'};
 export const shaybaSource = {label:['Ибн Хишам · рождение Шейбы','Ibn Hisham · The birth of Shayba'],url:'https://hadithunlocked.com/ibnhisham:161'};
 
@@ -11,7 +10,7 @@ export const books = [
 ];
 const S = (id, title, detail, a, b, image, refs) => ({id,title,detail,pages:{ismail:a,aivally:b},image,refs});
 export const chapters = [
-  S('roots',['Род и детство','Family and childhood'],['История Замзама, год слона и семья в Мекке.','Zamzam, the Year of the Elephant and the Prophet’s family in Mecca.'],[13,34],[7,33],'road',[ay('105:1–5'),h('3364')]),
+  S('roots',['Род, детство и взросление','Family, childhood and early adulthood'],['Замзам, семья в Мекке, опека Абу Талиба и первые годы работы.','Zamzam, family in Mecca, Abu Talib’s care and the Prophet’s early work.'],[13,37],[7,33],'road',[ay('105:1–5'),h('3364')]),
   S('revelation',['Начало откровения','The first revelation'],['Хира, поддержка Хадиджи и первые мусульмане.','Hira, Khadijah’s support and the first Muslims.'],[38,57],[35,46],'hira',[ay('96:1–5'),h('3')]),
   S('mecca',['Испытания в Мекке','Trials in Mecca'],['Хиджра в Абиссинию, Таиф и год печали.','Migration to Abyssinia, Ta’if and the Year of Sorrow.'],[58,98],[47,101],'road',[h('3231'),h('3872')]),
   S('journey',['Ночное путешествие','The Night Journey'],['Масджид аль-Акса, вознесение и пять молитв.','Al-Masjid al-Aqsa, the ascent and the five prayers.'],[99,103],[102,116],'hira',[ay('17:1'),h('162a','muslim')]),
@@ -80,24 +79,3 @@ export const verseList = {
   '48:1': {ar:'إِنَّا فَتَحْنَا لَكَ فَتْحًا مُبِينًا',text:['Мы даровали тебе явную победу.','We have granted you a clear victory.'],ref:ay('48:1')},
   '72:1': {ar:'إِنَّا سَمِعْنَا قُرْآنًا عَجَبًا',text:['Мы услышали удивительное чтение.','We have heard a wondrous recitation.'],ref:ay('72:1')}
 };
-
-export const women = [
-  {id:'khadija', name:['Хадиджа','Khadijah'], group:'sira', image:'hira', role:['Первая супруга Пророка ﷺ','The Prophet’s first wife'], headline:['После Хиры','After Hira'],
-   body:[['Когда Мухаммад ﷺ вернулся из пещеры Хира, он попросил укрыть его. Хадиджа успокоила его и напомнила, как он заботится о родных, помогает нуждающимся и принимает гостей. Затем она отвела его к своему двоюродному брату Вараке ибн Науфалю.','When Muhammad ﷺ returned from the cave of Hira, he asked to be covered. Khadijah reassured him and reminded him of his care for relatives, his help for those in need and his hospitality. She then took him to her cousin Waraqa ibn Nawfal.'],
-   ['В другом хадисе Джибриль просит передать ей приветствие от Господа и благую весть о доме в Раю.','In another hadith, Jibril asks that she be given greetings from her Lord and glad tidings of a home in Paradise.']], refs:[h('3'),h('3820')]},
-  {id:'asiya', name:['Асия','Asiya'], group:'quran', image:'nile', role:['Жена Фараона','Pharaoh’s wife'], headline:['Дом в Раю','A home in Paradise'],
-   body:[['Когда семья Фараона находит младенца Мусу, жена Фараона просит сохранить ему жизнь и говорит, что они могли бы взять его сыном.','When Pharaoh’s household finds the infant Musa, Pharaoh’s wife asks that his life be spared and says they might adopt him as a son.'],
-   ['В суре «Ат-Тахрим» она просит Аллаха о доме рядом с Ним в Раю и о спасении от Фараона и его поступков. В хадисе аль-Бухари передано её имя — Асия.','In Surah At-Tahrim, she asks Allah for a home near Him in Paradise and deliverance from Pharaoh and his deeds. The hadith in Al-Bukhari gives her name as Asiya.']], refs:[ay('28:8–9'),ay('66:11'),h('3433')]},
-  {id:'fatima', name:['Фатима','Fatimah'], group:'sira', role:['Дочь Пророка ﷺ и Хадиджи','Daughter of the Prophet ﷺ and Khadijah'], headline:['Почему она заплакала и улыбнулась','Why she cried and then smiled'],
-   body:[['Во время болезни Мухаммад ﷺ говорит Фатиме наедине, что Джибриль в последний год повторял с ним Коран дважды. Фатима плачет, услышав о близкой смерти отца. Затем он сообщает ей благую весть, и она улыбается. Аиша узнала смысл разговора после смерти Пророка ﷺ.','During his illness Muhammad ﷺ privately tells Fatimah that Jibril reviewed the Quran with him twice in the final year. She cries when she hears that her father’s death is near. Then he gives her glad tidings, and she smiles. Aisha learned what they had said after the Prophet’s death.']], refs:[h('3623')]},
-  {id:'aisha', name:['Аиша','Aisha'], group:'sira', role:['Мать правоверных','Mother of the Believers'], headline:['Свидетельство о первом откровении','The account of the first revelation'],
-   body:[['Аиша передаёт рассказ о начале откровений. Она описывает уединение в Хире, встречу с ангелом, возвращение к Хадидже и разговор с Варакой.','Aisha narrates the account of the first revelations. She describes the retreat at Hira, the encounter with the angel, the return to Khadijah and the conversation with Waraqa.'],
-   ['Она также передаёт историю о клевете, распространившейся после одной из поездок. Её рассказ помогает понять события, которые обсуждаются в аятах суры «Ан-Нур».','She also narrates the story of the slander that spread after one of the journeys. Her account helps explain the events addressed in Surah An-Nur.']],refs:[h('3'),h('4750'),ay('24:11–20')]},
-  {id:'umm-salama', name:['Умм Саляма','Umm Salama'], group:'sira', role:['Мать правоверных','Mother of the Believers'], headline:['Личный пример в Худайбии','Leading by example at Hudaybiyya'],
-   body:[['После договора в Худайбии Пророк ﷺ велит сподвижникам принести в жертву животных и сбрить волосы. Когда те медлят, Умм Саляма советует ему выйти и самому сделать это, не повторяя распоряжения. Люди видят его поступок и следуют примеру.','After the treaty at Hudaybiyya, the Prophet ﷺ tells his companions to sacrifice their animals and shave their heads. When they hesitate, Umm Salama advises him to go out and do it himself without repeating the instruction. They see what he does and follow his example.']],refs:[h('2731')]},
-  {id:'maryam', name:['Марьям','Maryam'], group:'quran', role:['Мать пророка Исы','Mother of Prophet Isa'], headline:['Марьям и весть об Исе','Maryam and the news of Isa'],
-   body:[['Марьям растёт под опекой Закарии. Ангелы сообщают ей благую весть о рождении Исы. В суре «Марьям» описаны рождение у пальмы и возвращение к своему народу, перед которым младенец Иса начинает говорить.','Maryam grows up under Zakariya’s care. The angels give her glad tidings of Isa’s birth. Surah Maryam describes the birth by the palm tree and her return to her people, before whom the infant Isa begins to speak.']],refs:[ay('3:35–47'),ay('19:16–36')]},
-  {id:'asma', name:['Асма бинт Абу Бакр','Asma bint Abu Bakr'], group:'sira', role:['Сподвижница · дочь Абу Бакра','Companion and daughter of Abu Bakr'], headline:['Провизия для хиджры','Provisions for the Hijra'],
-   body:[['Асма подготавливает еду для дороги. Подходящей завязки не находится, и она разрывает свой пояс, чтобы закрепить провизию. С этим связано прозвище «Обладательница двух поясов».','Asma prepares food for the journey. Finding nothing to tie it with, she tears her waist belt to secure the provisions. This is the origin of her nickname, “the woman with two belts.”']],refs:[h('3905'),h('3907')]}
-];
-

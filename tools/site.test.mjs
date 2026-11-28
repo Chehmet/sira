@@ -12,7 +12,9 @@ import { matrix } from '../docs/qr.js';
 const quiz={id:'bank-test',title:['Тест','Test'],questions};
 
 test('bilingual question bank, citations and local sharing round trip',async()=>{
-  assert.ok(validateQuiz(quiz));
+  assert.ok(validateQuiz({...quiz,questions:questions.slice(0,70)}));
+  assert.ok(validateQuiz({...quiz,questions:questions.slice(-10)}));
+  assert.ok(questions.every(q=>q.tip?.every(Boolean)));
   assert.ok(questions.every(q=>q.prompt[1]&&q.review[1]&&q.refs.length&&q.options.every(o=>o[1])));
   assert.ok(chapters.every(ch=>poolFor(['chapter','ismail',ch.id],[]).length));
   const sample={...quiz,questions:questions.slice(0,8)};

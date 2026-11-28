@@ -4,7 +4,7 @@ import { home,library,chapterPage,comparePage,prophetIndex,prophetPage,womenPage
 import { treePage,mountTree } from './tree.js';
 import { quizCatalog,soloPage,soloEvent,decorateQR } from './quiz.js';
 import { editorPage,editorChange,editorClick,editorSave,editorInput,editorImport } from './editor.js';
-import { roomPage,roomForm,roomClick,monitorRoom,stopRoom,consumeEmail } from './rooms.js';
+import { roomPage,roomForm,roomClick,monitorRoom,stopRoom,consumeEmail,resumeRoom,roomInProgress } from './rooms.js';
 import { decodeShare } from './quiz-core.js';
 import { mountCaptcha,disposeCaptcha } from './captcha.js';
 
@@ -30,15 +30,18 @@ const nav = first => [
   [t('Играть вместе','Play together'),route('room'),['room'],'mobile-only']
 ].map(([label,url,routes,cls])=>'<a class="'+(cls||'')+'" href="'+url+'" '+(routes.includes(first)?'aria-current="page"':'')+'>'+esc(label)+'</a>').join('');
 function navigation(first) {
+  const activeRoom=resumeRoom();
+  const inRound=first==='room'&&roomInProgress((routeNow()[2]||'').toUpperCase());
   const locale=t('ru','en');
   header.innerHTML='<div class="container header-inner"><a class="brand" href="'+route('home')+'"><span class="brand-mark">'+icon('book',20)+'</span>'+t('Сира','Sira')+'</a>'+
-    '<nav class="header-links '+(menuOpen?'open':'')+'" id="navigation" aria-label="'+t('Разделы сайта','Site sections')+'">'+nav(first)+'</nav>'+
+    (inRound?'':'<nav class="header-links '+(menuOpen?'open':'')+'" id="navigation" aria-label="'+t('Разделы сайта','Site sections')+'">'+nav(first)+'</nav>')+
     '<div class="header-actions"><div class="locale" aria-label="'+t('Язык','Language')+'">'+
     ['ru','en'].map(l=>'<button type="button" data-action="language" data-key="'+l+'" aria-pressed="'+(locale===l)+'">'+l.toUpperCase()+'</button>').join('')+'</div>'+
-    '<a class="button compact my-quiz" href="'+route('editor')+'">'+t('Мои квизы','My quizzes')+'</a>'+
-    '<a class="button primary compact host-nav" href="'+route('room')+'">'+t('Играть вместе','Play together')+'</a>'+
-    '<button class="button compact icon mobile-menu" type="button" data-action="menu" aria-label="'+t('Меню','Menu')+'" aria-controls="navigation" aria-expanded="'+menuOpen+'">'+icon('menu',18)+'</button></div></div>';
-  footer.hidden=first==='tree';
+    (inRound?'':'<a class="button compact my-quiz" href="'+route('editor')+'">'+t('Мои квизы','My quizzes')+'</a>'+
+    (activeRoom&&activeRoom.phase!=='finished'?'<a class="button primary compact host-nav" href="'+route('room','join',activeRoom.code)+'">'+
+      t('Вернуться в игру','Resume game')+'</a>':'<a class="button primary compact host-nav" href="'+route('room')+'">'+t('Играть вместе','Play together')+'</a>')+
+    '<button class="button compact icon mobile-menu" type="button" data-action="menu" aria-label="'+t('Меню','Menu')+'" aria-controls="navigation" aria-expanded="'+menuOpen+'">'+icon('menu',18)+'</button>')+'</div></div>';
+  footer.hidden=first==='tree'||inRound;
   footer.innerHTML='<div class="container footer-inner"><span>'+t('Сира · Жизнь Пророка ﷺ','Sira · Life of the Prophet ﷺ')+'</span><div class="actions">'+
     '<a href="'+route('prophets')+'">'+t('Все 25 пророков','All 25 prophets')+'</a><a href="'+route('books',selectedBook)+'">'+t('Книги','Books')+'</a></div></div>';
   document.querySelector('.skip').textContent=t('К содержанию','Skip to content');
@@ -83,7 +86,12 @@ function render(updateRoute=false) {
   navigation(first);
   main.innerHTML=(Object.hasOwn(body,first)?body[first]:body.home)();
   if(first==='tree')mountTree(main.querySelector('[data-tree]'));
-  if(first==='room')monitorRoom(parts.slice(1),()=>render());
+  if(first==='room')monitorRoom(parts.slice(1),()=>{
+    const focused=main.contains(document.activeElement)?document.activeElement:null;
+    const choice=focused?.dataset.roomChoice!==undefined?focused.dataset.choice:null;
+    render();
+    if(choice!==null)main.querySelector('[data-room-choice][data-choice="'+choice+'"]:not(:disabled)')?.focus({preventScroll:true});
+  });
   decorateQR(main);mountCaptcha(main);
   if(updateRoute){window.scrollTo(0,0);main.focus({preventScroll:true});}
 }

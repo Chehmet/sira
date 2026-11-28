@@ -34,6 +34,14 @@ create table if not exists sira_private.answers (
   foreign key (code, user_id) references sira_private.players(code, user_id) on delete cascade
 );
 
+alter table sira_private.rooms add column if not exists opened_at timestamptz;
+alter table sira_private.rooms add column if not exists advance_at timestamptz;
+alter table sira_private.answers add column if not exists speed_bonus integer not null default 0
+  check (speed_bonus between 0 and 20);
+
+update sira_private.rooms set advance_at = clock_timestamp() + interval '15 seconds'
+where phase = 'reveal' and expires_at > now() and advance_at is null;
+
 alter table sira_private.rooms enable row level security;
 alter table sira_private.players enable row level security;
 alter table sira_private.answers enable row level security;
@@ -135,6 +143,18 @@ exception when unique_violation then raise exception 'nickname_taken';
 end;
 $$;
 
+create or replace function sira_private.after_reveal(p_code text)
+returns void language sql set search_path = '' as $$
+  update sira_private.rooms
+  set phase = case when round + 1 >= jsonb_array_length(questions) then 'finished' else 'question' end,
+      round = least(round + 1, jsonb_array_length(questions) - 1),
+      expires_at = case when round + 1 >= jsonb_array_length(questions)
+                       then clock_timestamp() + interval '7 days' else expires_at end,
+      opened_at = clock_timestamp(), advance_at = null
+  where code = p_code and phase = 'reveal'
+    and (advance_at is null or advance_at <= clock_timestamp());
+$$;
+
 create or replace function public.sq_advance_room(p_code text, p_phase text, p_round integer)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
@@ -147,15 +167,14 @@ begin
   case game.phase
     when 'lobby' then
       if not exists (select 1 from sira_private.players where code = game.code) then raise exception 'no_players'; end if;
-      update sira_private.rooms set phase = 'question' where code = game.code;
+      update sira_private.rooms set phase = 'question', opened_at = clock_timestamp(), advance_at = null
+        where code = game.code;
     when 'question' then
-      update sira_private.rooms set phase = 'reveal' where code = game.code;
+      update sira_private.rooms set phase = 'reveal', advance_at = clock_timestamp() + interval '15 seconds'
+        where code = game.code;
     when 'reveal' then
-      if game.round + 1 >= jsonb_array_length(game.questions) then
-        update sira_private.rooms set phase = 'finished', expires_at = now() + interval '7 days' where code = game.code;
-      else
-        update sira_private.rooms set phase = 'question', round = round + 1 where code = game.code;
-      end if;
+      if game.advance_at > clock_timestamp() then return false; end if;
+      perform sira_private.after_reveal(game.code);
     else return false;
   end case;
   return true;
@@ -168,20 +187,31 @@ declare
   caller uuid := sira_private.user_id();
   game sira_private.rooms%rowtype;
   question jsonb;
+  received_at timestamptz := statement_timestamp();
+  is_correct boolean;
+  bonus integer;
 begin
-  select * into game from sira_private.rooms where code = upper(p_code) and expires_at > now() for share;
+  select * into game from sira_private.rooms where code = upper(p_code) and expires_at > now() for update;
   if not found or not exists (select 1 from sira_private.players where code = game.code and user_id = caller) then
     raise exception 'room_unavailable';
   end if;
   if game.phase <> 'question' or p_round is distinct from game.round then raise exception 'round_closed'; end if;
+  if p_choice is null or p_choice not between 0 and 3 then raise exception 'invalid_selection'; end if;
   question := game.questions->game.round;
-  if p_choice is null or p_choice not between 0 and 3 then
-    raise exception 'invalid_selection';
+  is_correct := p_choice = (question->>'answer')::integer;
+  bonus := case when is_correct and game.opened_at is not null then greatest(0, 20 -
+    floor(20 * greatest(0, extract(epoch from received_at - game.opened_at)) / 30)::integer) else 0 end;
+  insert into sira_private.answers as a (code, user_id, round, choice, correct, speed_bonus)
+  values (game.code, caller, game.round, p_choice, is_correct, bonus)
+  on conflict (code, user_id, round) do update
+    set choice = excluded.choice, correct = excluded.correct, speed_bonus = excluded.speed_bonus
+    where a.choice <> excluded.choice;
+  if (select count(*) from sira_private.answers where code = game.code and round = game.round) =
+     (select count(*) from sira_private.players where code = game.code) then
+    update sira_private.rooms set phase = 'reveal', advance_at = clock_timestamp() + interval '15 seconds'
+      where code = game.code;
   end if;
-  insert into sira_private.answers(code, user_id, round, choice, correct)
-  values (game.code, caller, game.round, p_choice, p_choice = (question->>'answer')::integer)
-  on conflict do nothing;
-  return (select choice from sira_private.answers where code = game.code and user_id = caller and round = game.round);
+  return p_choice;
 end;
 $$;
 
@@ -208,19 +238,14 @@ begin
   if not found or not exists (
     select 1 from sira_private.players where code = game.code and user_id = caller
   ) then raise exception 'room_unavailable'; end if;
-  if game.phase <> 'question' or p_round is distinct from game.round
-     or exists (select 1 from sira_private.answers where code = game.code and round = game.round and user_id = caller)
-    then raise exception 'round_closed'; end if;
+  if game.phase <> 'question' or p_round is distinct from game.round then raise exception 'round_closed'; end if;
   question := game.questions->game.round;
   right_index := (question->>'answer')::integer;
   if p_kind = 'hint' then
     if sira_private.valid_pair(question->'tip',700) then
       return jsonb_build_object('tip', question->'tip');
     end if;
-    return jsonb_build_object('letter', jsonb_build_array(
-      left(question->'options'->right_index->>0,1),
-      left(coalesce(nullif(question->'options'->right_index->>1,''),question->'options'->right_index->>0),1)
-    ));
+    return jsonb_build_object('tip', null);
   elsif p_kind = 'half' then
     return (select jsonb_build_object('removed',jsonb_agg(v order by v)) from (
       select v from generate_series(0,3) as o(v) where v <> right_index
@@ -238,17 +263,25 @@ declare
   game sira_private.rooms%rowtype;
   question jsonb;
   result jsonb;
-  leaderboard jsonb;
+  podium jsonb;
+  personal jsonb;
   totals jsonb;
 begin
-  select * into game from sira_private.rooms where code = upper(p_code) and expires_at > now() for share;
+  select * into game from sira_private.rooms where code = upper(p_code) and expires_at > now();
   if not found or (game.host <> caller and not exists (
     select 1 from sira_private.players where code = game.code and user_id = caller
   )) then raise exception 'room_unavailable'; end if;
+  if game.phase = 'reveal' and game.advance_at <= clock_timestamp() then
+    perform sira_private.after_reveal(game.code);
+    select * into game from sira_private.rooms where code = game.code;
+  end if;
   question := game.questions->game.round;
   result := jsonb_build_object(
     'code', game.code, 'title', game.title, 'host', caller = game.host, 'phase', game.phase,
     'round', game.round, 'total', jsonb_array_length(game.questions),
+    'timed', true, 'advanceAt', game.advance_at,
+    'remaining', case when game.advance_at is not null then
+      greatest(0, ceil(extract(epoch from game.advance_at - clock_timestamp()) * 1000)::bigint) end,
     'players', (select coalesce(jsonb_agg(nickname order by joined_at, nickname), '[]')
                 from sira_private.players where code = game.code),
     'answered', (select count(*) from sira_private.answers where code = game.code and round = game.round),
@@ -256,23 +289,31 @@ begin
   );
   if game.phase = 'question' then
     result := result || jsonb_build_object('question', jsonb_build_object(
-      'prompt', question->'prompt', 'options', question->'options'
+      'prompt', question->'prompt', 'options', question->'options',
+      'hasTip', sira_private.valid_pair(question->'tip',700)
     ));
   elsif game.phase = 'reveal' then
     result := result || jsonb_build_object('distribution', sira_private.distribution(game.code, game.round, question));
   elsif game.phase = 'finished' then
-    select coalesce(jsonb_agg(to_jsonb(ranked) order by place, nickname), '[]') into leaderboard
-    from (
-      select nickname, score, submitted, rank() over (order by score desc) as place
-      from (
-        select p.nickname, count(*) filter (where a.correct) as score, count(a.choice) as submitted
-        from sira_private.players p left join sira_private.answers a on a.code = p.code and a.user_id = p.user_id
-        where p.code = game.code group by p.user_id, p.nickname
-      ) scores
-    ) ranked;
+    with scores as (
+      select p.user_id, p.nickname, count(*) filter (where a.correct) as correct,
+        count(a.choice) as submitted, coalesce(sum(a.speed_bonus), 0) as bonus
+      from sira_private.players p
+      left join sira_private.answers a on a.code = p.code and a.user_id = p.user_id
+      where p.code = game.code group by p.user_id, p.nickname
+    ), ranked as (
+      select *, 100 * correct + bonus as score,
+        rank() over (order by 100 * correct + bonus desc) as place from scores
+    )
+    select coalesce(jsonb_agg(
+        jsonb_build_object('nickname', nickname, 'score', score, 'place', place)
+        order by place, nickname) filter (where place <= 3 and score > 0), '[]'),
+      (jsonb_agg(jsonb_build_object('nickname', nickname, 'score', score, 'correct', correct,
+        'submitted', submitted, 'bonus', bonus)) filter (where user_id = caller))->0
+    into podium, personal from ranked;
     select jsonb_agg(sira_private.distribution(game.code, (position - 1)::integer, q) order by position) into totals
     from jsonb_array_elements(game.questions) with ordinality as qs(q, position);
-    result := result || jsonb_build_object('leaderboard', leaderboard, 'results', totals);
+    result := result || jsonb_build_object('podium', podium, 'personal', personal, 'results', totals);
   end if;
   return result;
 end;

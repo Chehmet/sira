@@ -25,6 +25,8 @@ npm test
 
 GitHub Pages публикует `main /docs`. В [`docs/config.js`](docs/config.js) находятся публичные данные уже подключённого проекта Supabase. Секретные ключи и пароли хранятся в настройках сервиса.
 
+Для обновления существующего проекта «Сиры» выполни обновлённый [schema.sql](supabase/schema.sql) в Supabase SQL Editor перед публикацией фронтенда. Скрипт добавляет таймеры и бонусы к существующей схеме. Комнаты и ответы сохраняются.
+
 ## English
 
 Run the site with Node.js 22 or later. No build is required:
@@ -48,6 +50,8 @@ Add both RU and EN text and verify that each source supports the claim it accomp
 
 GitHub Pages publishes `main /docs`. [`docs/config.js`](docs/config.js) contains public settings for the connected Supabase project. Keep secret keys and passwords in the service settings.
 
+
+For an existing Sira project, run the updated [schema.sql](supabase/schema.sql) in Supabase SQL Editor before publishing the frontend. The script adds timing and bonus fields to the existing schema and preserves rooms and answers.
 
 ## Издания и иллюстрации / Editions and credits
 

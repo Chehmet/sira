@@ -40,10 +40,12 @@
 
 | Роль | Что делать |
 | --- | --- |
-| **Ведущий** | Откройте [**Играть вместе**](https://chehmet.github.io/sira/#/room). Запросите письмо и откройте ссылку в том же браузере. Выберите набор, создайте комнату и отправьте ссылку друзьям или покажите QR и код комнаты. Когда участники войдут, нажмите **Начать игру**. После каждого раунда нажимайте **Показать ответы**, затем **Следующий вопрос** или **Завершить игру**. |
+| **Ведущий** | Откройте [**Играть вместе**](https://chehmet.github.io/sira/#/room). Запросите письмо и откройте ссылку в том же браузере. Выберите набор, создайте комнату и отправьте ссылку друзьям или покажите QR и код комнаты. Когда участники войдут, нажмите **Начать игру**. Вопрос закроется сам, когда все ответят. Если кто-то отключился, можно нажать **Закрыть вопрос**. |
 | **Игрок** | Откройте ссылку или отсканируйте QR. Код комнаты также можно ввести в разделе **Играть вместе**. Укажите ник и дождитесь начала. Выбранный вариант отправляется сразу. Подсказка и 50/50 доступны до ответа. Аккаунт и почта для игрока не нужны. |
 
-После каждого раунда видны объяснение и распределение ответов. В конце открываются таблица результатов и разбор. Ссылка на результаты завершённой комнаты действует семь дней.
+До закрытия вопроса можно поменять вариант. После последнего ответа сразу открывается разбор, и через 15 секунд игра идёт дальше. Верный ответ приносит 100 баллов и до 20 за скорость. В конце все увидят пьедестал и долю верных, неверных и пропущенных ответов по каждому вопросу. Каждый игрок видит свой результат на личной карточке. Если вы закрыли вкладку, откройте **Играть вместе** и нажмите **Вернуться в игру** в том же браузере. Ссылка на результаты действует семь дней.
+
+В видеогиде показаны прежние кнопки ведущего. В текущей игре разбор и следующий вопрос открываются автоматически.
 
 ![Комната ведущего с демонстрационным QR-кодом, кодом комнаты и списком игроков](docs/guide/room-ru.jpg)
 
@@ -110,10 +112,12 @@ Start from any chapter or open [**Quizzes**](https://chehmet.github.io/sira/#/qu
 
 | Role | What to do |
 | --- | --- |
-| **Host** | Open [**Play together**](https://chehmet.github.io/sira/#/room). Request a sign-in email and open the link in the same browser. Choose a quiz and create a room. Share the link or show the QR and room code. Once players join, select **Start the game**. After each round, select **Reveal answers**, then **Next question** or **Finish game**. |
+| **Host** | Open [**Play together**](https://chehmet.github.io/sira/#/room). Request a sign-in email and open the link in the same browser. Choose a quiz and create a room. Share the link or show the QR and room code. Once players join, select **Start the game**. A question closes automatically once everyone answers. If someone disconnects, select **Close question** to move on. |
 | **Player** | Open the invitation link, scan the QR, or enter the room code in **Play together**. Enter a nickname and wait for the host. Selecting an option submits it immediately. Hint and 50/50 are available before you answer. Players can join without email or an account. |
 
-After each round you can see the explanation and the answer breakdown. The final screen shows the scores and review. Results remain available through the finished room link for seven days.
+You can change your choice until the question closes. The final answer opens the review immediately, and the game moves on after 15 seconds. A correct answer earns 100 points, plus up to 20 for speed. At the end, everyone sees the podium and the percentages of correct, incorrect and unanswered responses for each question. Each player sees their own result on a private card. If you close the tab, use **Play together** and **Resume game** in the same browser. The results link stays available for seven days.
+
+The video shows the host controls from the previous version. The current game opens the review and moves to the next question automatically.
 
 ![A demo host lobby showing the invitation QR, room code, and joined player](docs/guide/room-en.jpg)
 
